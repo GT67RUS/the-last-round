@@ -47,7 +47,7 @@ nav .actions [data-k="jump"]{grid-area:1/1/2/3;justify-self:center}
 nav .actions [data-k="z"]{grid-area:2/1}nav .actions [data-k="x"]{grid-area:2/2}
 nav .actions button{font-size:clamp(10px,2.6cqw,12px);touch-action:none;pointer-events:auto}
 @media(orientation:portrait){nav .actions{grid-template-columns:repeat(2,56px);grid-template-rows:repeat(2,56px);gap:5px 8px;margin-bottom:8px}}
-</style><main class="menu-open"><header><span>THE LAST ROUND / 0.40</span><button id="audio" aria-label="Sound">♪</button><button id="restart">↻</button></header><canvas id="game" width="480" height="270"></canvas><nav><div class="dpad"><button data-k="ArrowLeft">←</button><button data-k="ArrowUp">↑</button><button data-k="ArrowDown">↓</button><button data-k="ArrowRight">→</button></div><div class="actions"><button data-k="jump">Прыжок</button><button data-k="z">Удар</button><button data-k="x">Рывок</button></div></nav><small>Стрелки / WASD · Z — удар · X — рывок · Пробел — прыжок</small><div id="start">
+</style><main class="menu-open"><header><span>THE LAST ROUND / 0.41</span><button id="audio" aria-label="Sound">♪</button><button id="restart">↻</button></header><canvas id="game" width="480" height="270"></canvas><nav><div class="dpad"><button data-k="ArrowLeft">←</button><button data-k="ArrowUp">↑</button><button data-k="ArrowDown">↓</button><button data-k="ArrowRight">→</button></div><div class="actions"><button data-k="jump">Прыжок</button><button data-k="z">Удар</button><button data-k="x">Рывок</button></div></nav><small>Стрелки / WASD · Z — удар · X — рывок · Пробел — прыжок</small><div id="start">
  <section class="menu-view menu-home" id="menuHome" aria-label="Главное меню">
   <div class="menu-copy"><h1 class="menu-logo">THE LAST<em>ROUND</em></h1><p class="menu-subtitle">Уровень 1 · Город</p>
    <button id="choose" class="primary">Играть</button>
@@ -365,25 +365,31 @@ function renderWalkRig(r,distance){
 }
 function loadPaintedHero(){try{const parts=window.__heroOutfit29Chunks;if(!parts||parts.length!==4||parts.some(p=>typeof p!=='string'))return;const img=new Image();img.onload=()=>{try{paintedHeroFrames=prepareSpriteFrames(img,3,3,true,false,true);paintMenuPortraits();try{heroWalkRig=buildWalkRig(paintedHeroFrames[0])}catch(err){heroWalkRig=null;console.warn('Walk rig fallback',err)}}catch(err){paintedHeroFrames=null;console.warn('Hero sprite fallback',err)}};img.onerror=()=>{paintedHeroFrames=null};img.src='data:image/png;base64,'+parts.join('');delete window.__heroOutfit29Chunks}catch(err){paintedHeroFrames=null}}
 loadPaintedHero();
-// Match the jumping costume to the standing costume in the game renderer.
-// Adjust only pixels within each garment's color family and body region;
-// hair, face, skin, shoes, gloves, transparency and outlines are preserved.
+// Material-specific tone curves sampled from the original standing sprite.
+// Each jump pose is matched to the same shirt, plaid and denim palette;
+// interpolation retains highlights and shading rather than flattening the art.
 function matchJumpClothes(canvas,index){
  const ctx=canvas.getContext('2d',{willReadFrequently:true}),w=canvas.width,h=canvas.height,im=ctx.getImageData(0,0,w,h),a=im.data;
- const redShift=[[50,36,33],[41,33,28],[29,26,22]][index]||[41,30,28];
- const denimShift=[[21,8,25],[21,14,29],[17,1,16]][index]||[19,7,23];
- const plaidShift=[[41,32,34],[36,28,32],[36,29,32]][index]||[38,30,32];
- const plaidY=[[.19,.51],[.22,.58],[.18,.46]][index],redY=[[.27,.48],[.31,.53],[.26,.43]][index],denimY=[[.44,.66],[.49,.72],[.39,.60]][index];
- const clamp=n=>Math.max(0,Math.min(255,Math.round(n)));
+ const palette=[{"red":[[101,52,52],[138,69,67],[151,76,72],[162,81,74],[177,83,78],[175,88,78],[177,91,82]],"plaid":[[36,30,35],[76,66,66],[99,87,84],[110,96,85],[113,101,102],[135,117,95],[156,132,107]],"denim":[[46,45,58],[68,68,92],[82,90,114],[87,95,123],[91,98,129],[128,125,143],[174,175,193]]},{"red":[[83,30,31],[96,39,35],[102,41,40],[106,42,40],[108,42,39],[122,47,45],[130,65,41]],"plaid":[[39,37,32],[45,44,35],[60,56,45],[63,59,52],[69,63,52],[85,79,64],[107,100,78]],"denim":[[37,48,56],[48,63,75],[62,79,91],[66,87,100],[72,94,103],[113,122,125],[155,166,168]]},{"red":[[82,31,30],[92,34,31],[103,41,36],[116,44,42],[120,44,43],[151,62,57],[153,65,59]],"plaid":[[44,43,33],[52,49,44],[63,60,48],[71,68,54],[80,73,57],[81,75,59],[87,83,69]],"denim":[[37,47,56],[45,59,69],[54,70,80],[63,81,94],[76,88,98],[125,139,148],[148,162,165]]},{"red":[[89,33,30],[102,41,40],[127,48,47],[134,56,52],[138,60,57],[150,65,60],[157,67,63]],"plaid":[[36,34,28],[48,43,35],[64,61,51],[69,64,57],[76,68,57],[84,81,66],[110,103,83]],"denim":[[39,52,62],[49,67,76],[65,86,99],[70,94,109],[75,99,109],[141,152,157],[159,168,172]]}];
+ const source=palette[index+1]||palette[1],target=palette[0],lum=rgb=>rgb[0]*.299+rgb[1]*.587+rgb[2]*.114;
+ const plaidY=[[.185,.53],[.20,.60],[.17,.48]][index],redY=[[.265,.49],[.30,.54],[.255,.44]][index],denimY=[[.43,.67],[.48,.73],[.38,.615]][index];
+ const curves={};for(const kind of ['red','plaid','denim'])curves[kind]={s:[0,...source[kind].map(lum),255],d:[[0,0,0],...target[kind],[255,255,255]]};
+ function mapped(r,g,b,kind){const l=lum([r,g,b]),{s,d}=curves[kind];let k=0;while(k<s.length-2&&l>s[k+1])k++;const q=Math.min(1,Math.max(0,(l-s[k])/Math.max(.01,s[k+1]-s[k])));return d[k].map((v,i)=>v+(d[k+1][i]-v)*q)}
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const i=(y*w+x)*4;if(a[i+3]<45)continue;const r=a[i],g=a[i+1],b=a[i+2],u=(x+.5)/w,v=(y+.5)/h,max=Math.max(r,g,b);
-  let d=null,weight=1;
-  if(u>.39&&u<.79&&v>redY[0]&&v<redY[1]&&r>62&&r-g>21&&r-b>20&&g<r*.70&&b<r*.72&&Math.abs(g-b)<22){d=redShift;weight=Math.min(1,(r-42)/35)}
-  else if(u>.19&&u<.81&&v>denimY[0]&&v<denimY[1]&&b>r*1.08&&g>=r*.96&&b>=50){d=denimShift;weight=Math.min(1,(b-35)/36)}
-  else if(u>.24&&u<.75&&v>plaidY[0]&&v<plaidY[1]&&r>=35&&r<145&&g>r*.73&&g<r*1.15&&b>g*.62&&b<g*1.18&&b<r*1.09){
-   d=plaidShift;weight=Math.min(1,(max-24)/36);
+  const i=(y*w+x)*4;if(a[i+3]<45)continue;const r=a[i],g=a[i+1],b=a[i+2],u=(x+.5)/w,v=(y+.5)/h;
+  let kind=null;
+  if(u>.39&&u<.79&&v>redY[0]&&v<redY[1]&&r>48&&r-g>15&&r-b>15&&g<r*.73&&b<r*.78&&Math.abs(g-b)<20)kind='red';
+  else if(u>.19&&u<.81&&v>denimY[0]&&v<denimY[1]&&b>=r*1.055&&g>=r*.95&&b>32&&b>=g*.92)kind='denim';
+  else if(u>.24&&u<.75&&v>plaidY[0]&&v<plaidY[1]&&r>=27&&r<160&&g>r*.75&&g<r*1.19&&b>g*.55&&b<g*1.22&&b<r*1.13)kind='plaid';
+  if(kind){const q=mapped(r,g,b,kind);a[i]=Math.round(q[0]*.94+r*.06);a[i+1]=Math.round(q[1]*.94+g*.06);a[i+2]=Math.round(q[2]*.94+b*.06)}
+  // The jump artwork was also lit more warmly and had darker brown hair.
+  // Match that lighting to the original sprite without modifying its outline.
+  else if(v<([.19,.235,.175][index])&&r>25&&r<160&&r>g*1.12&&g>b*.95&&g<r*.90){
+   const add=[[47,44,51],[46,44,50],[41,41,49]][index],weight=Math.min(1,(r-16)/42);
+   a[i]=Math.min(255,Math.round(r+add[0]*weight));a[i+1]=Math.min(255,Math.round(g+add[1]*weight));a[i+2]=Math.min(255,Math.round(b+add[2]*weight));
+  }else if(r>145&&g>r*.57&&g<r*.93&&b>g*.51&&b<g*.96&&g-b>15){
+   a[i+1]=Math.min(255,g+8);a[i+2]=Math.min(255,b+12);
   }
-  if(d){a[i]=clamp(r+d[0]*weight);a[i+1]=clamp(g+d[1]*weight);a[i+2]=clamp(b+d[2]*weight)}
  }
  ctx.putImageData(im,0,0);
 }
