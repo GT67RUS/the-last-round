@@ -47,7 +47,7 @@ nav .actions [data-k="jump"]{grid-area:1/1/2/3;justify-self:center}
 nav .actions [data-k="z"]{grid-area:2/1}nav .actions [data-k="x"]{grid-area:2/2}
 nav .actions button{font-size:clamp(10px,2.6cqw,12px);touch-action:none;pointer-events:auto}
 @media(orientation:portrait){nav .actions{grid-template-columns:repeat(2,56px);grid-template-rows:repeat(2,56px);gap:5px 8px;margin-bottom:8px}}
-</style><main class="menu-open"><header><span>THE LAST ROUND / 0.39</span><button id="audio" aria-label="Sound">♪</button><button id="restart">↻</button></header><canvas id="game" width="480" height="270"></canvas><nav><div class="dpad"><button data-k="ArrowLeft">←</button><button data-k="ArrowUp">↑</button><button data-k="ArrowDown">↓</button><button data-k="ArrowRight">→</button></div><div class="actions"><button data-k="jump">Прыжок</button><button data-k="z">Удар</button><button data-k="x">Рывок</button></div></nav><small>Стрелки / WASD · Z — удар · X — рывок · Пробел — прыжок</small><div id="start">
+</style><main class="menu-open"><header><span>THE LAST ROUND / 0.40</span><button id="audio" aria-label="Sound">♪</button><button id="restart">↻</button></header><canvas id="game" width="480" height="270"></canvas><nav><div class="dpad"><button data-k="ArrowLeft">←</button><button data-k="ArrowUp">↑</button><button data-k="ArrowDown">↓</button><button data-k="ArrowRight">→</button></div><div class="actions"><button data-k="jump">Прыжок</button><button data-k="z">Удар</button><button data-k="x">Рывок</button></div></nav><small>Стрелки / WASD · Z — удар · X — рывок · Пробел — прыжок</small><div id="start">
  <section class="menu-view menu-home" id="menuHome" aria-label="Главное меню">
   <div class="menu-copy"><h1 class="menu-logo">THE LAST<em>ROUND</em></h1><p class="menu-subtitle">Уровень 1 · Город</p>
    <button id="choose" class="primary">Играть</button>
@@ -365,7 +365,29 @@ function renderWalkRig(r,distance){
 }
 function loadPaintedHero(){try{const parts=window.__heroOutfit29Chunks;if(!parts||parts.length!==4||parts.some(p=>typeof p!=='string'))return;const img=new Image();img.onload=()=>{try{paintedHeroFrames=prepareSpriteFrames(img,3,3,true,false,true);paintMenuPortraits();try{heroWalkRig=buildWalkRig(paintedHeroFrames[0])}catch(err){heroWalkRig=null;console.warn('Walk rig fallback',err)}}catch(err){paintedHeroFrames=null;console.warn('Hero sprite fallback',err)}};img.onerror=()=>{paintedHeroFrames=null};img.src='data:image/png;base64,'+parts.join('');delete window.__heroOutfit29Chunks}catch(err){paintedHeroFrames=null}}
 loadPaintedHero();
-function loadHeroJump(){try{const parts=window.__heroJump39Chunks;if(!parts||parts.length!==3||parts.some(p=>typeof p!=='string'))return;const img=new Image();img.onload=()=>{try{const fs=prepareSpriteFrames(img,3,1,true,false,true),ref=Math.max(...fs.map(f=>f.height)),scale=63/ref;heroJumpFrames=fs.map(f=>{let canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(f.canvas.width*scale));canvas.height=Math.max(1,Math.round(f.height*scale));const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.drawImage(f.canvas,0,0,canvas.width,canvas.height);return {canvas,pivot:Math.round(f.pivot*scale),height:canvas.height}})}catch(err){heroJumpFrames=null;console.warn('Jump sprite fallback',err)}};img.onerror=()=>{heroJumpFrames=null};img.src='data:image/png;base64,'+parts.join('');delete window.__heroJump39Chunks}catch(err){heroJumpFrames=null}}
+// Match the jumping costume to the standing costume in the game renderer.
+// Adjust only pixels within each garment's color family and body region;
+// hair, face, skin, shoes, gloves, transparency and outlines are preserved.
+function matchJumpClothes(canvas,index){
+ const ctx=canvas.getContext('2d',{willReadFrequently:true}),w=canvas.width,h=canvas.height,im=ctx.getImageData(0,0,w,h),a=im.data;
+ const redShift=[[50,36,33],[41,33,28],[29,26,22]][index]||[41,30,28];
+ const denimShift=[[21,8,25],[21,14,29],[17,1,16]][index]||[19,7,23];
+ const plaidShift=[[41,32,34],[36,28,32],[36,29,32]][index]||[38,30,32];
+ const plaidY=[[.19,.51],[.22,.58],[.18,.46]][index],redY=[[.27,.48],[.31,.53],[.26,.43]][index],denimY=[[.44,.66],[.49,.72],[.39,.60]][index];
+ const clamp=n=>Math.max(0,Math.min(255,Math.round(n)));
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=(y*w+x)*4;if(a[i+3]<45)continue;const r=a[i],g=a[i+1],b=a[i+2],u=(x+.5)/w,v=(y+.5)/h,max=Math.max(r,g,b);
+  let d=null,weight=1;
+  if(u>.39&&u<.79&&v>redY[0]&&v<redY[1]&&r>62&&r-g>21&&r-b>20&&g<r*.70&&b<r*.72&&Math.abs(g-b)<22){d=redShift;weight=Math.min(1,(r-42)/35)}
+  else if(u>.19&&u<.81&&v>denimY[0]&&v<denimY[1]&&b>r*1.08&&g>=r*.96&&b>=50){d=denimShift;weight=Math.min(1,(b-35)/36)}
+  else if(u>.24&&u<.75&&v>plaidY[0]&&v<plaidY[1]&&r>=35&&r<145&&g>r*.73&&g<r*1.15&&b>g*.62&&b<g*1.18&&b<r*1.09){
+   d=plaidShift;weight=Math.min(1,(max-24)/36);
+  }
+  if(d){a[i]=clamp(r+d[0]*weight);a[i+1]=clamp(g+d[1]*weight);a[i+2]=clamp(b+d[2]*weight)}
+ }
+ ctx.putImageData(im,0,0);
+}
+function loadHeroJump(){try{const parts=window.__heroJump39Chunks;if(!parts||parts.length!==3||parts.some(p=>typeof p!=='string'))return;const img=new Image();img.onload=()=>{try{const fs=prepareSpriteFrames(img,3,1,true,false,true),ref=Math.max(...fs.map(f=>f.height)),scale=63/ref;heroJumpFrames=fs.map((f,index)=>{let canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(f.canvas.width*scale));canvas.height=Math.max(1,Math.round(f.height*scale));const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.drawImage(f.canvas,0,0,canvas.width,canvas.height);try{matchJumpClothes(canvas,index)}catch(err){console.warn('Jump palette fallback',err)}return {canvas,pivot:Math.round(f.pivot*scale),height:canvas.height}})}catch(err){heroJumpFrames=null;console.warn('Jump sprite fallback',err)}};img.onerror=()=>{heroJumpFrames=null};img.src='data:image/png;base64,'+parts.join('');delete window.__heroJump39Chunks}catch(err){heroJumpFrames=null}}
 loadHeroJump();
 let paintedEnemyFrames=null,enemyActionFrames=null;const enemyFrameTypes=['normal','fast','heavy','guard','striker','boss'];
 function loadPaintedEnemies(){try{const parts=window.__enemyHuman27Chunks;if(!parts||parts.length!==4||parts.some(p=>typeof p!=='string'))return;const img=new Image();img.onload=()=>{try{paintedEnemyFrames=prepareSpriteFrames(img,3,4,true,true)}catch(err){paintedEnemyFrames=null;console.warn('Enemy sprite fallback',err)}};img.onerror=()=>{paintedEnemyFrames=null};img.src='data:image/png;base64,'+parts.join('');delete window.__enemyHuman27Chunks}catch(err){paintedEnemyFrames=null}}
